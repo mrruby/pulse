@@ -130,9 +130,9 @@ final class AppModel {
             updated.savedToHealth = true
             store.save(updated)
             reload()
-            message = "Saved to Apple Health"
+            message = "Zapisano w aplikacji Zdrowie"
         } catch {
-            message = "Apple Health: \(error.localizedDescription)"
+            message = "Zdrowie: \(error.localizedDescription)"
         }
     }
 
@@ -162,7 +162,7 @@ final class AppModel {
     func gpxURL(for meta: SessionMeta) -> URL? {
         guard let summary = meta.runSummary else { return nil }
         let url = store.folder(meta.id).appendingPathComponent("run-\(meta.id).gpx")
-        let gpx = GPXExporter.gpx(name: "Run \(meta.start.formatted(date: .abbreviated, time: .shortened))", track: summary.track, hr: store.readHR(meta.id))
+        let gpx = GPXExporter.gpx(name: "Bieg \(meta.start.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale(identifier: "pl_PL"))))", track: summary.track, hr: store.readHR(meta.id))
         try? gpx.write(to: url, atomically: true, encoding: .utf8)
         return url
     }
@@ -178,7 +178,7 @@ final class AppModel {
                   let start = calendar.date(bySettingHour: 23, minute: 5 * night, second: 0, of: day) else { continue }
             let samples = DemoData.night(start: start, seed: UInt64(night), hrvScale: night == 1 ? 0.8 : 1 + 0.05 * Double(night % 3), hrOffset: night == 1 ? 3 : 0)
             guard let last = samples.last else { continue }
-            var meta = store.create(kind: .sleep, start: start, deviceName: "Demo sensor", rrUnit: .milliseconds, isDemo: true)
+            var meta = store.create(kind: .sleep, start: start, deviceName: "Czujnik demo", rrUnit: .milliseconds, isDemo: true)
             store.writeAll(samples, id: meta.id)
             let end = last.t.addingTimeInterval(1)
             meta.end = end
@@ -186,7 +186,7 @@ final class AppModel {
             store.save(meta)
         }
         reload()
-        message = "Added 5 demo nights"
+        message = "Dodano 5 nocy demo"
     }
 
     func deleteDemoData() {

@@ -29,6 +29,26 @@ final class BandHistoryStoreTests: XCTestCase {
         let some = reopened.samples(from: Date(timeIntervalSince1970: t0 + 2), to: Date(timeIntervalSince1970: t0 + 5))
         XCTAssertEqual(some.map(\.recordIndex), [102, 103, 104])
     }
+
+    func testStateByteIsKeptAndOldRowsStillDecode() throws {
+        var withByte = sample(1, t: 1_793_700_000)
+        withByte.stateByte = 0x25 // SLEEP plus low bits
+        let decoded = try XCTUnwrap(BandHistoryStore.decode([UInt8](BandHistoryStore.encode(withByte)), at: 0))
+        XCTAssertEqual(decoded.bandState, 2)
+        XCTAssertEqual(decoded.stateByte, 0x25)
+        XCTAssertEqual(decoded, withByte)
+
+        // Rows written before the whole byte was kept hold just the band state.
+        var old = sample(2, t: 1_793_700_001)
+        old.bandState = 3
+        var row = [UInt8](BandHistoryStore.encode(old))
+        XCTAssertEqual(row[40], 3)
+        let legacy = try XCTUnwrap(BandHistoryStore.decode(row, at: 0))
+        XCTAssertEqual(legacy.bandState, 3)
+        XCTAssertNil(legacy.stateByte)
+        row[40] = 0
+        XCTAssertEqual(BandHistoryStore.decode(row, at: 0)?.bandState, 0)
+    }
 }
 
 final class HeartRateMinutesTests: XCTestCase {

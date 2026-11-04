@@ -7,11 +7,14 @@ struct StravaLinkSection: View {
 
     var body: some View {
         let strava = model.strava
-        Section("Strava") {
+        Section {
             NavigationLink { StravaSettingsView() } label: {
-                LabeledContent("Account", value: strava.needsReconnect ? "Reconnect needed" : (strava.isConnected ? strava.athleteName ?? "Connected" : "Not connected"))
+                LabeledContent("Konto", value: strava.needsReconnect ? "Trzeba połączyć ponownie" : (strava.isConnected ? strava.athleteName ?? "Połączone" : "Niepołączone"))
             }
+        } header: {
+            SectionEyebrow("Strava")
         }
+        .listRowBackground(Brand.surface)
     }
 }
 
@@ -28,42 +31,44 @@ struct StravaSettingsView: View {
         Form {
             Section {
                 if strava.isConnected {
-                    LabeledContent("Connected as", value: strava.athleteName ?? "Strava athlete")
+                    LabeledContent("Połączono jako", value: strava.athleteName ?? "konto Strava")
                     if strava.needsReconnect {
-                        Label("Strava no longer accepts Pulse's access. Connect again.", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                        Label("Strava nie przyjmuje już dostępu tej aplikacji. Połącz ją ponownie.", systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Brand.orangeText)
                         connectButton
                     }
-                    Button("Disconnect", role: .destructive) { confirmDisconnect = true }
+                    Button("Rozłącz", role: .destructive) { confirmDisconnect = true }
                 } else {
                     connectButton
                 }
                 if let until = strava.rateLimitedUntil, strava.isRateLimited {
-                    Text("Strava's rate limit was reached. Uploads resume after \(until.formatted(date: .omitted, time: .shortened)).")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text("Strava chwilowo ogranicza liczbę zapytań. Wysyłanie wróci po \(PL.time(until)).")
+                        .font(.brandCaption)
+                        .foregroundStyle(Brand.ink2)
                 }
             } header: {
-                Text("Account")
+                SectionEyebrow("Konto")
             } footer: {
                 if !strava.isConnected && !strava.isConfigured {
-                    Text("Add the Client ID and Client Secret below first.")
+                    Text("Najpierw wpisz niżej Client ID i Client Secret.")
                 }
             }
+            .listRowBackground(Brand.surface)
 
             if strava.isConnected {
                 Section {
-                    Toggle("Upload runs to Strava automatically", isOn: $strava.autoUpload)
+                    Toggle("Wysyłaj biegi na Stravę automatycznie", isOn: $strava.autoUpload)
                     let pending = model.pendingStravaUploads.count
                     if pending > 0 {
-                        Button("Upload \(pending) waiting \(pending == 1 ? "run" : "runs") now") {
+                        Button("Wyślij teraz \(PL.count(pending, "czekający bieg", "czekające biegi", "czekających biegów"))") {
                             Task { await model.retryStravaUploads() }
                         }
                         .disabled(!strava.uploading.isEmpty)
                     }
                 } footer: {
-                    Text("Each run is sent when you tap Save run. Without a signal it waits and goes up the next time Pulse is opened. Older runs have an Upload to Strava button in History. Demo runs are never uploaded.")
+                    Text("Bieg trafia na Stravę, gdy dotkniesz Zapisz bieg. Bez zasięgu czeka i wysyła się przy następnym otwarciu aplikacji. Starsze biegi mają w Historii przycisk Wyślij na Stravę. Biegi demo nigdy nie są wysyłane.")
                 }
+                .listRowBackground(Brand.surface)
             }
 
             Section {
@@ -73,49 +78,52 @@ struct StravaSettingsView: View {
                         .multilineTextAlignment(.trailing)
                 }
                 LabeledContent("Client Secret") {
-                    SecureField("from strava.com", text: $strava.clientSecret)
+                    SecureField("ze strava.com", text: $strava.clientSecret)
                         .multilineTextAlignment(.trailing)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
             } header: {
-                Text("Your Strava API app")
+                SectionEyebrow("Twoja aplikacja API Stravy")
             } footer: {
-                Text("Stored only in this iPhone's Keychain. Clearing a field removes it.")
+                Text("Zapisane tylko w pęku kluczy tego iPhone'a. Wyczyszczenie pola usuwa wartość.")
             }
+            .listRowBackground(Brand.surface)
 
             Section {
                 VStack(alignment: .leading, spacing: 10) {
-                    step(1, "On a computer, sign in to Strava **with the account the runs should go to**, then open the API settings (link below). Creating an API app needs a Strava subscription.")
-                    step(2, "Create an app. Any name (e.g. Pulse), category and website will do.")
-                    step(3, "Set **Authorization Callback Domain** to:")
+                    step(1, "Na komputerze zaloguj się do Stravy **na konto, na które mają trafiać biegi**, i otwórz ustawienia API (link niżej). Utworzenie aplikacji API wymaga subskrypcji Stravy.")
+                    step(2, "Utwórz aplikację. Nazwa (np. Kapibara), kategoria i strona mogą być dowolne.")
+                    step(3, "W polu **Authorization Callback Domain** wpisz:")
                     Text(StravaAPI.callbackDomain)
                         .font(.body.monospaced().weight(.semibold))
                         .textSelection(.enabled)
                         .padding(.leading, 28)
-                    step(4, "Copy the **Client ID** and **Client Secret** into the fields above.")
-                    step(5, "Tap **Connect Strava**, sign in and tap **Authorize**.")
+                    step(4, "Skopiuj **Client ID** i **Client Secret** do pól powyżej.")
+                    step(5, "Dotknij **Połącz ze Stravą**, zaloguj się i dotknij **Authorize**.")
                 }
-                .font(.subheadline)
-                Link("Open strava.com/settings/api", destination: URL(string: "https://www.strava.com/settings/api")!)
+                .font(.brandSubheadline)
+                Link("Otwórz strava.com/settings/api", destination: URL(string: "https://www.strava.com/settings/api")!)
             } header: {
-                Text("One-time setup")
+                SectionEyebrow("Jednorazowa konfiguracja")
             } footer: {
-                Text("New Strava API apps only accept the account that created them. If the app belongs to a different account, raise its athlete capacity in Strava's API settings first. Pulse signs in with the redirect \(StravaAPI.redirectURI).")
+                Text("Nowe aplikacje API Stravy przyjmują tylko konto, które je utworzyło. Jeśli aplikacja należy do innego konta, najpierw zwiększ jej limit sportowców w ustawieniach API Stravy. Logowanie wraca pod adres \(StravaAPI.redirectURI).")
             }
+            .listRowBackground(Brand.surface)
         }
+        .brandForm()
         .navigationTitle("Strava")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
-        .confirmationDialog("Disconnect Strava?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
-            Button("Disconnect", role: .destructive) {
+        .confirmationDialog("Rozłączyć Stravę?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
+            Button("Rozłącz", role: .destructive) {
                 Task {
                     await strava.disconnect()
-                    model.message = "Strava disconnected"
+                    model.message = "Rozłączono Stravę"
                 }
             }
         } message: {
-            Text("Pulse stops uploading and removes its Strava access from this iPhone. Runs already on Strava stay there.")
+            Text("Aplikacja przestanie wysyłać biegi i usunie swój dostęp do Stravy z tego iPhone'a. Biegi, które już są na Stravie, zostaną.")
         }
     }
 
@@ -124,7 +132,7 @@ struct StravaSettingsView: View {
             Task { await connect() }
         } label: {
             HStack {
-                Text(connecting ? "Connecting…" : (model.strava.needsReconnect ? "Reconnect Strava" : "Connect Strava"))
+                Text(connecting ? "Łączę…" : (model.strava.needsReconnect ? "Połącz ponownie ze Stravą" : "Połącz ze Stravą"))
                 if connecting { Spacer(); ProgressView() }
             }
         }
@@ -133,7 +141,7 @@ struct StravaSettingsView: View {
 
     private func step(_ number: Int, _ text: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(number).").monospacedDigit().foregroundStyle(.secondary).frame(width: 20, alignment: .trailing)
+            Text("\(number).").monospacedDigit().foregroundStyle(Brand.pinkText).frame(width: 20, alignment: .trailing)
             Text(text)
         }
     }
@@ -164,51 +172,53 @@ struct StravaRunStatus: View {
         let state = meta.stravaState
         VStack(alignment: .leading, spacing: 6) {
             if !model.canUploadToStrava(meta) {
-                Label("No GPS track to send to Strava", systemImage: "location.slash")
-                    .foregroundStyle(.secondary)
+                Label("Brak śladu GPS do wysłania na Stravę", systemImage: "location.slash")
+                    .foregroundStyle(Brand.ink2)
             } else if strava.uploading.contains(meta.id) {
                 Label {
-                    Text(state == .processing ? "Strava is processing…" : "Uploading to Strava…")
+                    Text(state == .processing ? "Strava przetwarza bieg…" : "Wysyłam na Stravę…")
                 } icon: {
                     ProgressView()
                 }
             } else if let state, state.isOnStrava {
                 if let id = meta.stravaActivityID {
                     Link(destination: StravaAPI.activityURL(id)) {
-                        Label(state == .duplicate ? "On Strava (was already there)" : "On Strava", systemImage: "checkmark.circle.fill")
+                        Label(state == .duplicate ? "Na Stravie (był tam już wcześniej)" : "Na Stravie", systemImage: "checkmark.circle.fill")
                     }
-                    .tint(.orange)
+                    .tint(Brand.orangeText)
                 } else {
-                    Label("Already on Strava", systemImage: "checkmark.circle.fill").foregroundStyle(.orange)
+                    Label("Już na Stravie", systemImage: "checkmark.circle.fill").foregroundStyle(Brand.orangeText)
                 }
             } else {
                 if let state {
                     Label(label(for: state), systemImage: state == .failed ? "exclamationmark.triangle.fill" : "clock.arrow.circlepath")
-                        .foregroundStyle(state == .failed ? .red : .orange)
+                        .foregroundStyle(state == .failed ? Brand.pinkText : Brand.orangeText)
                     if let error = meta.stravaError {
-                        Text(error).font(.caption).foregroundStyle(.secondary)
+                        Text(error).font(.brandCaption).foregroundStyle(Brand.ink2)
                     }
                 }
                 Button {
                     Task { await model.uploadToStrava(meta) }
                 } label: {
-                    Label(state == nil ? "Upload to Strava" : "Retry", systemImage: "arrow.up.circle")
+                    Label(state == nil ? "Wyślij na Stravę" : "Spróbuj ponownie", systemImage: "arrow.up.circle")
                 }
+                .buttonStyle(.pill(.secondary, fill: false))
                 .disabled(!strava.isConnected || strava.needsReconnect)
                 if !strava.isConnected || strava.needsReconnect {
-                    Text("Connect Strava in Band → Strava first.").font(.caption).foregroundStyle(.secondary)
+                    Text("Najpierw połącz Stravę w karcie Opaska → Strava.").font(.brandCaption).foregroundStyle(Brand.ink2)
                 }
             }
         }
+        .font(.outfit(15, .medium, relativeTo: .subheadline))
     }
 
     private func label(for state: StravaSyncState) -> String {
         switch state {
-        case .queued, .uploading: return "Waiting to upload to Strava"
-        case .processing: return "Strava is still processing"
-        case .failed: return "Strava upload failed"
-        case .reconnect: return "Waiting for Strava to be reconnected"
-        case .uploaded, .duplicate: return "On Strava"
+        case .queued, .uploading: return "Czeka na wysłanie na Stravę"
+        case .processing: return "Strava jeszcze przetwarza bieg"
+        case .failed: return "Nie udało się wysłać na Stravę"
+        case .reconnect: return "Czeka na ponowne połączenie ze Stravą"
+        case .uploaded, .duplicate: return "Na Stravie"
         }
     }
 }

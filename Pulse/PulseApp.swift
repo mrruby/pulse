@@ -6,6 +6,10 @@ struct PulseApp: App {
     // so the band connection and any in-progress session are restored straight away.
     @State private var model = AppModel()
 
+    init() {
+        BrandAppearance.apply()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -21,27 +25,40 @@ struct RootView: View {
     var body: some View {
         @Bindable var model = model
         TabView {
-            RunView().tabItem { Label("Run", systemImage: "figure.run") }
-            SleepView().tabItem { Label("Sleep", systemImage: "bed.double.fill") }
-            HistoryView().tabItem { Label("History", systemImage: "list.bullet") }
-            DeviceView().tabItem { Label("Band", systemImage: "sensor.tag.radiowaves.forward") }
+            RunView().tabItem { Label("Bieg", systemImage: "figure.run") }
+            SleepView().tabItem { Label("Sen", systemImage: "moon.zzz.fill") }
+            HistoryView().tabItem { Label("Historia", systemImage: "list.bullet") }
+            DeviceView().tabItem { Label("Opaska", systemImage: "sensor.tag.radiowaves.forward") }
         }
+        .tint(Brand.pinkText)
+        .font(.brandBody)
+        // Polish dates and numbers in Text, charts and pickers, whatever the phone's region is.
+        .environment(\.locale, PL.locale)
         // A banner rather than an alert, so it never blocks the summary sheet after a run.
         .overlay(alignment: .top) {
             if let message = model.message {
-                Text(message)
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(.regularMaterial, in: Capsule())
-                    .shadow(radius: 4, y: 2)
-                    .padding(.top, 8)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    .onTapGesture { model.message = nil }
-                    .task(id: message) {
-                        try? await Task.sleep(for: .seconds(3))
-                        if model.message == message { model.message = nil }
-                    }
+                HStack(spacing: 8) {
+                    Text("✦").foregroundStyle(Brand.pinkDeep).accessibilityHidden(true)
+                    Text(message)
+                        .font(.outfit(15, .semibold, relativeTo: .subheadline))
+                        .foregroundStyle(Brand.inkFixed)
+                        .multilineTextAlignment(.leading)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .background(Brand.pink, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.6), lineWidth: 1))
+                .shadow(color: Brand.gradientPink.opacity(0.8), radius: 14, y: 6)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .onTapGesture { model.message = nil }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint("Dotknij, żeby zamknąć")
+                .task(id: message) {
+                    try? await Task.sleep(for: .seconds(3))
+                    if model.message == message { model.message = nil }
+                }
             }
         }
         .animation(.default, value: model.message)

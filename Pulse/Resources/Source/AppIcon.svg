@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Kapibara app icon. Render: rsvg-convert -w 1024 -h 1024 AppIcon.svg | magick - -background '#6B3FD1' -alpha remove -alpha off AppIcon.png -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6B3FD1"/>
+      <stop offset="0.55" stop-color="#B4A3FF"/>
+      <stop offset="1" stop-color="#FFB3DC"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.5">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <circle cx="512" cy="470" r="430" fill="url(#glow)"/>
+  <!-- sparkles -->
+  <path d="M220 170 Q220 240 290 240 Q220 240 220 310 Q220 240 150 240 Q220 240 220 170 Z" fill="#FFFFFF"/>
+  <path d="M842 150 Q842 196 888 196 Q842 196 842 242 Q842 196 796 196 Q842 196 842 150 Z" fill="#F5E600"/>
+  <path d="M128 392 Q128 422 158 422 Q128 422 128 452 Q128 422 98 422 Q128 422 128 392 Z" fill="#FFFFFF" opacity="0.85"/>
+  <!-- ground shadow -->
+  <ellipse cx="490" cy="858" rx="330" ry="34" fill="#1B1530" opacity="0.16"/>
+  <g transform="translate(100 238) scale(5.8)">
+    <rect x="8" y="46" width="92" height="48" rx="24" fill="#C79A66"/>
+    <rect x="22" y="84" width="12" height="18" rx="5" fill="#B0834F"/>
+    <rect x="44" y="86" width="12" height="18" rx="5" fill="#B0834F"/>
+    <rect x="68" y="86" width="12" height="18" rx="5" fill="#B0834F"/>
+    <rect x="86" y="84" width="12" height="18" rx="5" fill="#B0834F"/>
+    <rect x="72" y="22" width="54" height="42" rx="18" fill="#C79A66"/>
+    <ellipse cx="84" cy="22" rx="7" ry="6" fill="#B0834F"/>
+    <rect x="104" y="38" width="30" height="22" rx="11" fill="#A9784A"/>
+    <circle cx="116" cy="46" r="2.2" fill="#4A2E1E"/>
+    <circle cx="124" cy="46" r="2.2" fill="#4A2E1E"/>
+    <circle cx="96" cy="40" r="3" fill="#4A2E1E"/>
+    <circle cx="100" cy="50" r="4" fill="#F0A8C0" opacity=".7"/>
+    <!-- yuzu -->
+    <circle cx="100" cy="13" r="9.5" fill="#FFA800"/>
+    <circle cx="96.5" cy="9.5" r="2.6" fill="#FFFFFF" opacity="0.55"/>
+    <path d="M100 4 Q101 1.5 102.5 0.8" stroke="#6B4A1E" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+    <ellipse cx="106" cy="2.6" rx="4.6" ry="2.2" transform="rotate(-18 106 2.6)" fill="#5DAE4B"/>
+  </g>
+</svg>

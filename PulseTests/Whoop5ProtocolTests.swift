@@ -149,4 +149,22 @@ final class Whoop5ProtocolTests: XCTestCase {
         XCTAssertEqual(hello?.firmware, "50.42.1.0")
         XCTAssertEqual(hello?.wristOn, true)
     }
+
+    func testOpeningTheAppStartsARoundUnlessOneJustRan() {
+        let now = Date(timeIntervalSince1970: 1_793_707_200)
+        func should(_ phase: Whoop5Session.Phase = .ready, running: Bool = false, ago: TimeInterval?) -> Bool {
+            Whoop5Session.shouldSyncOnForeground(phase: phase, running: running, lastRoundEnd: ago.map { now.addingTimeInterval(-$0) }, now: now)
+        }
+        XCTAssertTrue(should(ago: nil), "no round yet")
+        XCTAssertTrue(should(ago: 61))
+        XCTAssertTrue(should(ago: 14 * 60))
+        XCTAssertFalse(should(ago: 30), "a round just finished and imported")
+        XCTAssertFalse(should(running: true, ago: 600))
+        XCTAssertFalse(should(.handshaking, ago: 600), "the handshake starts its own round")
+        XCTAssertFalse(should(.needsPairing, ago: nil))
+        XCTAssertEqual(Whoop5Session.foregroundSyncGap, 60)
+        // A round of a few records (the band keeping up while the app is open) must not chain another.
+        XCTAssertGreaterThan(Whoop5Session.continueAfterRecords, 11)
+        XCTAssertLessThan(Whoop5Session.continueAfterRecords, 890)
+    }
 }

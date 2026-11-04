@@ -4,7 +4,12 @@ enum BiologicalSex: String, Codable, CaseIterable, Identifiable {
     case female
     case male
     var id: String { rawValue }
-    var label: String { rawValue.capitalized }
+    var label: String {
+        switch self {
+        case .female: return "Kobieta"
+        case .male: return "Mężczyzna"
+        }
+    }
 }
 
 enum Physiology {
@@ -35,7 +40,7 @@ struct HRZones: Equatable {
     var maxHR: Int
 
     static let lowerBounds: [Double] = [0, 0.5, 0.6, 0.7, 0.8, 0.9]
-    static let names = ["Rest", "Z1 Easy", "Z2 Aerobic", "Z3 Tempo", "Z4 Threshold", "Z5 Max"]
+    static let names = ["Spoczynek", "Z1 Lekka", "Z2 Tlenowa", "Z3 Tempo", "Z4 Progowa", "Z5 Maks"]
 
     func zone(for bpm: Int) -> Int {
         let fraction = Double(bpm) / Double(max(maxHR, 1))
@@ -276,16 +281,21 @@ enum RunAnalyzer {
     }
 }
 
+/// Text for numbers shown to her. The app is Polish, so decimals use a comma whatever the phone's
+/// region is (the same choice as `PL` in the UI).
 enum Format {
+    static let locale = Locale(identifier: "pl_PL")
+
     static func duration(_ seconds: Double) -> String {
         let s = Int(seconds.rounded())
         let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
     }
 
+    /// "5 godz. 9 min", or "48 min" under an hour.
     static func hoursMinutes(_ minutes: Double) -> String {
         let m = Int(minutes.rounded())
-        return "\(m / 60)h \(String(format: "%02d", m % 60))m"
+        return m >= 60 ? "\(m / 60) godz. \(m % 60) min" : "\(m) min"
     }
 
     static func pace(_ secondsPerKm: Double?) -> String {
@@ -294,7 +304,25 @@ enum Format {
         return String(format: "%d:%02d", s / 60, s % 60)
     }
 
-    static func km(_ meters: Double) -> String {
-        String(format: "%.2f", meters / 1000)
+    /// Kilometres with two decimals: "5,24".
+    static func km(_ meters: Double, locale: Locale = Format.locale) -> String {
+        (meters / 1000).formatted(.number.precision(.fractionLength(2)).locale(locale))
+    }
+
+    enum PluralForm { case one, few, many }
+
+    /// Which Polish plural a count takes: 1 noc, 2–4 noce (also 22–24…), otherwise nocy (5, 12–14, 25…).
+    static func pluralForm(_ n: Int) -> PluralForm {
+        if n == 1 { return .one }
+        return (2...4).contains(n % 10) && !(12...14).contains(n % 100) ? .few : .many
+    }
+
+    /// A count with its noun: "1 noc", "3 noce", "12 nocy".
+    static func plural(_ n: Int, one: String, few: String, many: String) -> String {
+        switch pluralForm(n) {
+        case .one: return "\(n) \(one)"
+        case .few: return "\(n) \(few)"
+        case .many: return "\(n) \(many)"
+        }
     }
 }

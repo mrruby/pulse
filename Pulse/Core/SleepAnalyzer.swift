@@ -79,7 +79,8 @@ struct SleepSummary: Codable, Equatable {
 ///
 /// **Band history**, `analyze(band:start:end:)` (docs/WHOOP5_DATA_AND_SLEEP.md §4.4–4.5):
 /// the same HR rule with the baseline taken from immobile epochs only, plus wrist-angle movement
-/// (`Actigraphy`) with cardiac support, then Webster rescoring instead of blip merging.
+/// (`Actigraphy`) with cardiac support, then Webster rescoring instead of blip merging. Minutes
+/// without any heart-rate reading are unknown: a band lying off the wrist is perfectly still.
 enum SleepAnalyzer {
     static let epoch: TimeInterval = 60
     static let minimumSamplesPerEpoch = 10
@@ -125,6 +126,10 @@ enum SleepAnalyzer {
         let epochHR = epochMeans(band.lazy.compactMap { s in s.hr.map { (s.t, Double($0)) } }, start: start, count: count)
         let motion = Actigraphy.minutes(band, start: start, count: count)
         var states = bandStates(epochHR: epochHR, motion: motion)
+        // A minute without a single heart-rate reading means the band was off the wrist (lying still
+        // on the nightstand looks like deep sleep) or saw no pulse, so it is unknown, not asleep.
+        let worn = wornEpochs(band, start: start, count: count)
+        for e in states.indices where !worn[e] { states[e] = .unknown }
         websterRescore(&states)
         let sleep = bracketSleep(&states)
 
@@ -191,6 +196,17 @@ enum SleepAnalyzer {
             }
             for k in run.start..<(run.start + min(flip, run.length)) { states[k] = .awake }
         }
+    }
+
+    /// Per epoch: at least one band record in it has a heart rate.
+    static func wornEpochs(_ band: [BandSample], start: Date, count: Int) -> [Bool] {
+        var worn = [Bool](repeating: false, count: count)
+        let t0 = start.timeIntervalSince1970
+        for s in band where s.hr != nil {
+            let e = Int(((s.t - t0) / epoch).rounded(.down))
+            if e >= 0, e < count { worn[e] = true }
+        }
+        return worn
     }
 
     // MARK: - Shared steps

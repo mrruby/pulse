@@ -121,6 +121,9 @@ final class HealthService {
 
     func saveSleep(_ meta: SessionMeta, summary: SleepSummary, includeHeartRate: Bool = true) async throws {
         try await requestAuthorization()
+        // A night can grow after it was first saved (she went back to sleep), so replace rather
+        // than add: drop what Pulse saved earlier inside this night, then save the new version.
+        try await deleteOwnSleepSamples(from: summary.inBedStart, to: summary.inBedEnd)
         var objects: [HKObject] = []
         let sleepType = HKCategoryType(.sleepAnalysis)
 
@@ -150,14 +153,32 @@ final class HealthService {
         try await store.save(objects)
     }
 
+    /// Sleep stages, HRV and resting heart rate that this app saved entirely inside the interval.
+    /// Heart-rate minutes are left alone: band nights get them from the all-day export.
+    private func deleteOwnSleepSamples(from start: Date, to end: Date) async throws {
+        guard end > start else { return }
+        let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            HKQuery.predicateForSamples(withStart: start, end: end, options: [.strictStartDate, .strictEndDate]),
+            HKQuery.predicateForObjects(from: HKSource.default()),
+        ])
+        let types: [HKObjectType] = [
+            HKCategoryType(.sleepAnalysis),
+            HKQuantityType(.heartRateVariabilitySDNN),
+            HKQuantityType(.restingHeartRate),
+        ]
+        for type in types {
+            _ = try await store.deleteObjects(of: type, predicate: predicate)
+        }
+    }
+
     enum HealthError: LocalizedError {
         case unavailable
         case workoutNotSaved
 
         var errorDescription: String? {
             switch self {
-            case .unavailable: return "Apple Health isn't available on this device."
-            case .workoutNotSaved: return "Apple Health didn't return the saved workout."
+            case .unavailable: return "Aplikacja Zdrowie nie działa na tym urządzeniu."
+            case .workoutNotSaved: return "Aplikacja Zdrowie nie zwróciła zapisanego treningu."
             }
         }
     }

@@ -283,3 +283,43 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertTrue(store.loadAll().isEmpty)
     }
 }
+
+final class PolishTextTests: XCTestCase {
+    func testPluralForms() {
+        XCTAssertEqual(Format.plural(1, one: "noc", few: "noce", many: "nocy"), "1 noc")
+        XCTAssertEqual([2, 3, 4, 22, 34, 102].map { Format.plural($0, one: "noc", few: "noce", many: "nocy") },
+                       ["2 noce", "3 noce", "4 noce", "22 noce", "34 noce", "102 noce"])
+        XCTAssertEqual([0, 5, 11, 12, 14, 21, 25, 112].map { Format.plural($0, one: "noc", few: "noce", many: "nocy") },
+                       ["0 nocy", "5 nocy", "11 nocy", "12 nocy", "14 nocy", "21 nocy", "25 nocy", "112 nocy"])
+    }
+
+    func testNumbersArePolish() {
+        XCTAssertEqual(Format.km(5240), "5,24", "Polish decimal comma whatever the phone's region")
+        XCTAssertEqual(Format.km(5240, locale: Locale(identifier: "en_US")), "5.24")
+        XCTAssertEqual(Format.hoursMinutes(309), "5 godz. 9 min")
+        XCTAssertEqual(Format.hoursMinutes(45), "45 min")
+    }
+
+    func testImportBanner() {
+        let now = Date(timeIntervalSince1970: 1_793_790_000)
+        func night(ending end: Date, asleep: Double) -> SessionMeta {
+            var meta = SessionMeta(id: UUID().uuidString, kind: .sleep, start: end.addingTimeInterval(-7 * 3600), end: end, deviceName: nil, rrUnit: .milliseconds)
+            meta.sleepSummary = SleepAnalyzer.analyze(band: [], start: end.addingTimeInterval(-3600), end: end)
+            meta.sleepSummary?.asleepMinutes = asleep
+            return meta
+        }
+        let recent = night(ending: now.addingTimeInterval(-1800), asleep: 309)
+        XCTAssertEqual(AppModel.importMessage(created: [recent], updated: [], now: now), "Barbara dopisała ostatnią noc. Spałaś 5 godz. 9 min.")
+        let old = night(ending: now.addingTimeInterval(-3 * 86400), asleep: 420)
+        XCTAssertEqual(AppModel.importMessage(created: [old], updated: [], now: now), "Barbara dopisała noc z opaski. Spałaś 7 godz. 0 min.")
+        XCTAssertEqual(AppModel.importMessage(created: [old, old, recent], updated: [], now: now), "Z opaski doszły 3 noce.")
+        XCTAssertEqual(AppModel.importMessage(created: Array(repeating: old, count: 5), updated: [], now: now), "Z opaski doszło 5 nocy.")
+        XCTAssertEqual(AppModel.importMessage(created: [], updated: [night(ending: now, asleep: 374)], now: now),
+                       "Zasnęłaś jeszcze raz, więc noc się wydłużyła: 6 godz. 14 min snu.")
+        XCTAssertNil(AppModel.importMessage(created: [], updated: [], now: now))
+    }
+
+    func testIllnessSignalsReadInPolish() {
+        XCTAssertEqual(IllnessFlag.Signal.allCases.map(\.label), ["wyższe tętno spoczynkowe", "niższe HRV", "cieplejsza skóra", "szybszy oddech"])
+    }
+}

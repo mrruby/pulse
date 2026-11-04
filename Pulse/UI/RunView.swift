@@ -8,7 +8,8 @@ struct RunView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 18) {
+                    ScreenHeader(eyebrow: "Bieg", lead: "Czas na", accent: "bieg")
                     SensorBadge()
                     if model.run.isActive {
                         activeRun
@@ -16,22 +17,23 @@ struct RunView: View {
                         idleRun
                     }
                 }
-                .padding()
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
             }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("Run")
+            .brandScreen()
+            .navigationTitle("Bieg")
             .onAppear { model.run.startPreview() }
             .onDisappear { model.run.stopPreview() }
             .sheet(item: $finished) { meta in
                 NavigationStack {
-                    SessionDetailView(sessionID: meta.id)
-                        .toolbar { Button("Done") { finished = nil } }
+                    SessionDetailView(sessionID: meta.id, celebrate: true)
+                        .toolbar { Button("Gotowe") { finished = nil } }
                 }
             }
-            .confirmationDialog("Finish run?", isPresented: $confirmFinish, titleVisibility: .visible) {
-                Button("Save run") { finished = model.finishRun() }
-                Button("Discard run", role: .destructive) { model.run.discard() }
-                Button("Keep running", role: .cancel) {}
+            .confirmationDialog("Zakończyć bieg?", isPresented: $confirmFinish, titleVisibility: .visible) {
+                Button("Zapisz bieg") { finished = model.finishRun() }
+                Button("Odrzuć bieg", role: .destructive) { model.run.discard() }
+                Button("Biegnę dalej", role: .cancel) {}
             }
         }
     }
@@ -39,47 +41,71 @@ struct RunView: View {
     // MARK: - Idle
 
     private var idleRun: some View {
-        VStack(spacing: 16) {
-            Card(title: "GPS") {
+        VStack(spacing: 18) {
+            VStack(spacing: 14) {
+                Kapibara(mood: .running)
+                    .frame(maxWidth: 230)
+                    .padding(.top, 6)
+                Text("Barbara już rozgrzewa łapki")
+                    .font(.brandTitle3)
+                    .foregroundStyle(Brand.ink)
                 gpsStatus
+                    .font(.outfit(14, .medium, relativeTo: .subheadline))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Brand.surface.opacity(0.85), in: Capsule())
             }
-            Card(title: "Heart rate zones") {
-                let zones = HRZones(maxHR: model.settings.maxHR)
-                ForEach((1..<HRZones.names.count).reversed(), id: \.self) { zone in
-                    HStack {
-                        Circle().fill(Palette.zones[zone]).frame(width: 10, height: 10)
-                        Text(HRZones.names[zone])
-                        Spacer()
-                        Text("\(zones.range(of: zone).lowerBound)–\(zones.range(of: zone).upperBound) bpm")
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                    .font(.subheadline)
-                }
-                Text("Max HR \(model.settings.maxHR) · resting HR \(model.restingHR). Change in Band → Profile.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 18)
+            .padding(.horizontal, 16)
+            .background(Brand.softGradient, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Brand.line, lineWidth: 1))
+
             Button {
                 model.run.start()
             } label: {
-                Label("Start run", systemImage: "figure.run")
-                    .font(.title2.weight(.bold))
-                    .frame(maxWidth: .infinity, minHeight: 64)
+                Label("Zacznij bieg", systemImage: "figure.run")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.green)
+            .buttonStyle(.pill(.primary, large: true))
             .disabled(model.sleep.isRecording)
             if model.sleep.isRecording {
-                Text("Sleep tracking is on. Stop it on the Sleep tab before starting a run.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                note("Trwa nagrywanie snu. Zakończ je w karcie Sen, zanim zaczniesz bieg.")
             } else if !model.sensor.connection.isLinked {
-                Text("The band isn't connected. The run will still record GPS.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                note("Opaska nie jest połączona. Bieg i tak nagra się z GPS.")
+            }
+
+            Card(title: "Strefy tętna", eyebrow: "Twoje tętno") {
+                let zones = HRZones(maxHR: model.settings.maxHR)
+                VStack(spacing: 8) {
+                    ForEach((1..<HRZones.names.count).reversed(), id: \.self) { zone in
+                        HStack(spacing: 10) {
+                            ZoneSwatch(zone: zone)
+                            Text(HRZones.names[zone])
+                                .font(.brandSubheadline)
+                            Spacer()
+                            Text("\(zones.range(of: zone).lowerBound)–\(zones.range(of: zone).upperBound) ud./min")
+                                .font(.outfit(14, .medium, relativeTo: .subheadline).monospacedDigit())
+                                .foregroundStyle(Brand.ink2)
+                        }
+                        .padding(.vertical, 6)
+                        .padding(.horizontal, 10)
+                        .background(Brand.surfaceSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                }
+                Text("Tętno maks. \(model.settings.maxHR), spoczynkowe \(model.restingHR). Zmienisz je w karcie Opaska, w sekcji Profil.")
+                    .font(.brandCaption)
+                    .foregroundStyle(Brand.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.brandFootnote)
+            .foregroundStyle(Brand.ink2)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder
@@ -87,14 +113,15 @@ struct RunView: View {
         if let fix = model.run.lastFix {
             let good = fix.hAcc > 0 && fix.hAcc <= 10
             let ok = fix.hAcc > 0 && fix.hAcc <= DistanceAccumulator.maxAccuracy
+            let accuracy = "±\(Int(fix.hAcc)) m"
             Label(
-                good ? "Good signal (±\(Int(fix.hAcc)) m)" : (ok ? "Usable signal (±\(Int(fix.hAcc)) m)" : "Weak signal (±\(Int(fix.hAcc)) m), wait a moment"),
+                good ? "Dobry sygnał GPS (\(accuracy))" : (ok ? "Sygnał GPS wystarczy (\(accuracy))" : "Słaby sygnał GPS (\(accuracy)), poczekaj chwilę"),
                 systemImage: "location.fill"
             )
-            .foregroundStyle(good ? .green : (ok ? .orange : .red))
+            .foregroundStyle(good ? Brand.purpleText : (ok ? Brand.orangeText : Brand.pinkText))
         } else {
-            Label("Waiting for GPS… (go outside for a better fix)", systemImage: "location.slash")
-                .foregroundStyle(.secondary)
+            Label("Czekam na GPS. Na zewnątrz złapie szybciej.", systemImage: "location.slash")
+                .foregroundStyle(Brand.ink2)
         }
     }
 
@@ -105,55 +132,78 @@ struct RunView: View {
             let run = model.run
             let zones = HRZones(maxHR: model.settings.maxHR)
             let bpm = model.sensor.latest.flatMap { context.date.timeIntervalSince($0.t) < 5 ? $0.bpm : nil }
-            VStack(spacing: 16) {
-                if run.state == .paused {
-                    Text("PAUSED").font(.headline).foregroundStyle(.orange)
+            VStack(spacing: 18) {
+                VStack(spacing: 4) {
+                    Kapibara(mood: run.state == .paused ? .chill : .running)
+                        .frame(width: 130)
+                    if run.state == .paused {
+                        Chip(text: "PAUZA")
+                    }
+                    Text(Format.duration(run.movingSeconds(now: context.date)))
+                        .font(.outfit(64, .bold, relativeTo: .largeTitle).monospacedDigit())
+                        .foregroundStyle(Brand.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
-                Text(Format.duration(run.movingSeconds(now: context.date)))
-                    .font(.system(size: 64, weight: .bold, design: .rounded).monospacedDigit())
-                HStack(spacing: 12) {
-                    MetricTile(title: "Distance", value: Format.km(run.meters), unit: "km")
-                    MetricTile(title: "Pace", value: Format.pace(run.currentPace(now: context.date)), unit: "/km")
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(Brand.softGradient, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                TileRow {
+                    MetricTile(title: "Dystans", value: PL.km(run.meters), unit: "km")
+                    MetricTile(title: "Tempo", value: Format.pace(run.currentPace(now: context.date)), unit: "/km")
                 }
-                HStack(spacing: 12) {
+                .fixedSize(horizontal: false, vertical: true)
+                TileRow {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Tętno")
+                            .font(.outfit(13, .medium, relativeTo: .caption))
+                            .foregroundStyle(Brand.ink2)
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(bpm.map(String.init) ?? "–")
+                                .font(.outfit(24, .semibold, relativeTo: .title2).monospacedDigit())
+                            Text("ud./min").font(.brandCaption).foregroundStyle(Brand.ink2)
+                        }
+                        if let bpm {
+                            let zone = zones.zone(for: bpm)
+                            HStack(spacing: 6) {
+                                ZoneSwatch(zone: zone)
+                                Text(HRZones.names[zone]).font(.brandCaption)
+                            }
+                        }
+                    }
+                    .foregroundStyle(Brand.ink)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .padding(14)
+                    .background(Brand.panelPink, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .accessibilityElement(children: .combine)
                     MetricTile(
-                        title: "Heart rate",
-                        value: bpm.map(String.init) ?? "–",
-                        unit: bpm.map { HRZones.names[zones.zone(for: $0)] } ?? "bpm",
-                        tint: bpm.map { Palette.zones[zones.zone(for: $0)] } ?? .primary
-                    )
-                    MetricTile(
-                        title: "Avg pace · avg HR",
+                        title: "Śr. tempo · tętno",
                         value: Format.pace(run.meters > 50 ? run.movingSeconds(now: context.date) / run.meters * 1000 : nil),
-                        unit: run.averageHR.map { "· \(Int($0.rounded())) bpm" } ?? ""
+                        unit: run.averageHR.map { "/km · \(PL.int($0)) ud./min" } ?? "/km"
                     )
                 }
-                Card(title: "Time in zones") {
+                .fixedSize(horizontal: false, vertical: true)
+                Card(title: "Czas w strefach") {
                     ZoneBars(seconds: run.zoneSeconds, maxHR: model.settings.maxHR)
                 }
                 HStack(spacing: 12) {
                     if run.state == .running {
                         Button { run.pause() } label: {
-                            Label("Pause", systemImage: "pause.fill").frame(maxWidth: .infinity, minHeight: 56)
+                            Label("Pauza", systemImage: "pause.fill")
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.pill(.soft, large: true))
                     } else {
                         Button { run.resumeFromPause() } label: {
-                            Label("Resume", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 56)
+                            Label("Wznów", systemImage: "play.fill")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.green)
+                        .buttonStyle(.pill(.primary, large: true))
                     }
                     Button { confirmFinish = true } label: {
-                        Label("Finish", systemImage: "stop.fill").frame(maxWidth: .infinity, minHeight: 56)
+                        Label("Zakończ", systemImage: "stop.fill")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.red)
+                    .buttonStyle(.pill(.secondary, large: true))
                 }
-                .font(.title3.weight(.semibold))
-                Text("You can lock the phone; GPS and heart rate keep recording.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                note("Możesz zablokować telefon. GPS i tętno nagrywają się dalej.")
             }
         }
     }

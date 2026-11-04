@@ -139,7 +139,9 @@ final class BandHistoryStore {
         b.appendLE(g.z.bitPattern)
         let skin = s.skinTempC.map { Int16(clamping: Int(($0 * 100).rounded())) } ?? Int16.min
         b.appendLE(UInt16(bitPattern: skin))
-        b.append(s.bandState)
+        // Bits 6–7 of the state byte are always 0, so bit 7 marks a row that keeps the whole byte.
+        // Older rows hold only the band state (0...3).
+        b.append(s.stateByte.map { 0x80 | ($0 & 0x7F) } ?? s.bandState)
         b.appendLE(s.steps)
         b.append(s.spo2 ?? 0)
         assert(b.count == recordSize)
@@ -154,6 +156,8 @@ final class BandHistoryStore {
         let g = SIMD3<Float>(b.f32(o + 26), b.f32(o + 30), b.f32(o + 34))
         let skin = b.i16(o + 38)
         let hr = Int(b[o + 12])
+        let state = b[o + 40]
+        let stateByte: UInt8? = state & 0x80 != 0 ? state & 0x7F : nil
         return BandSample(
             recordIndex: b.u32(o),
             t: Double(bitPattern: b.u64(o + 4)),
@@ -162,9 +166,10 @@ final class BandHistoryStore {
             dynAccelG: dyn.isNaN ? nil : dyn,
             gravity: g.x.isNaN ? nil : g,
             skinTempC: skin == Int16.min ? nil : Double(skin) / 100,
-            bandState: b[o + 40],
+            bandState: stateByte.map { ($0 >> 4) & 0x03 } ?? state,
             steps: b.u16(o + 41),
-            spo2: b[o + 43] == 0 ? nil : b[o + 43]
+            spo2: b[o + 43] == 0 ? nil : b[o + 43],
+            stateByte: stateByte
         )
     }
 }

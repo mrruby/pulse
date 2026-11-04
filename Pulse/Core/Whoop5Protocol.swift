@@ -335,6 +335,10 @@ struct BandSample: Equatable {
     var skinTempC: Double?
     /// 0 wake, 1 still, 2 sleep, 3 up. Lags real sleep onset by about 10 minutes.
     var bandState: UInt8
+    /// The whole state byte (frame 81): `bandState` is bits 4–5. Bits 0–3 are unverified (NOOP reads
+    /// on-wrist/validity and wake quality, OpenStrap says they are not wear), so they are only kept for
+    /// later checks. nil in rows stored before this was kept.
+    var stateByte: UInt8? = nil
     /// Cumulative step counter (wraps at 65536).
     var steps: UInt16
     /// Experimental SpO2 percentage, only inside short windows during sleep.
@@ -366,11 +370,12 @@ struct BandSample: Equatable {
         skinTempC = rawSkin != -5000 && (5...45).contains(skin) ? skin : nil
 
         bandState = (f[81] >> 4) & 0x03
+        stateByte = f[81]
         steps = f.u16(57)
         spo2 = (70...100).contains(f[82]) ? f[82] : nil
     }
 
-    init(recordIndex: UInt32, t: Double, hr: Int?, rrMs: [UInt16], dynAccelG: Float?, gravity: SIMD3<Float>?, skinTempC: Double?, bandState: UInt8, steps: UInt16, spo2: UInt8?) {
+    init(recordIndex: UInt32, t: Double, hr: Int?, rrMs: [UInt16], dynAccelG: Float?, gravity: SIMD3<Float>?, skinTempC: Double?, bandState: UInt8, steps: UInt16, spo2: UInt8?, stateByte: UInt8? = nil) {
         self.recordIndex = recordIndex
         self.t = t
         self.hr = hr
@@ -381,6 +386,7 @@ struct BandSample: Equatable {
         self.bandState = bandState
         self.steps = steps
         self.spo2 = spo2
+        self.stateByte = stateByte
     }
 
     var date: Date { Date(timeIntervalSince1970: t) }

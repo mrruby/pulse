@@ -17,6 +17,7 @@ enum GATT {
     static let notifyAllowlist: Set<CBUUID> = [heartRateMeasurement, batteryLevel]
     static let readAllowlist: Set<CBUUID> = [batteryLevel, manufacturerName, modelNumber, firmwareRevision, hardwareRevision]
 
+    /// English name, for the log.
     static func name(_ uuid: CBUUID) -> String {
         switch uuid {
         case heartRateService: return "Heart Rate"
@@ -28,6 +29,22 @@ enum GATT {
         case modelNumber: return "Model"
         case firmwareRevision: return "Firmware"
         case hardwareRevision: return "Hardware"
+        default: return uuid.uuidString
+        }
+    }
+
+    /// Polish name, for the service list and device details on screen.
+    static func label(_ uuid: CBUUID) -> String {
+        switch uuid {
+        case heartRateService: return "Tętno"
+        case heartRateMeasurement: return "Pomiar tętna"
+        case batteryService: return "Bateria"
+        case batteryLevel: return "Poziom baterii"
+        case CBUUID(string: "180A"): return "Informacje o urządzeniu"
+        case manufacturerName: return "Producent"
+        case modelNumber: return "Model"
+        case firmwareRevision: return "Oprogramowanie"
+        case hardwareRevision: return "Wersja sprzętu"
         default: return uuid.uuidString
         }
     }
@@ -103,7 +120,7 @@ final class BLEHeartRateController: NSObject {
         // A band already connected to this phone (for example by another app) doesn't advertise.
         for p in central.retrieveConnectedPeripherals(withServices: [GATT.heartRateService]) {
             seen[p.identifier] = p
-            onDiscover?(DiscoveredDevice(id: p.identifier, name: p.name ?? "Unnamed", rssi: 0, advertisesHeartRate: true, alreadyConnected: true, lastSeen: Date()))
+            onDiscover?(DiscoveredDevice(id: p.identifier, name: p.name ?? "Bez nazwy", rssi: 0, advertisesHeartRate: true, alreadyConnected: true, lastSeen: Date()))
         }
         central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
         onLog?("Scanning")
@@ -128,7 +145,7 @@ final class BLEHeartRateController: NSObject {
             return
         }
         attach(p)
-        onEvent?(.connecting(p.name ?? "device"))
+        onEvent?(.connecting(p.name ?? "Opaska"))
         central.connect(p)
     }
 
@@ -164,7 +181,7 @@ final class BLEHeartRateController: NSObject {
         case .connecting:
             break
         default:
-            onEvent?(.connecting(p.name ?? "device"))
+            onEvent?(.connecting(p.name ?? "Opaska"))
             central.connect(p)
         }
     }
@@ -206,19 +223,19 @@ extension BLEHeartRateController: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        onEvent?(.connected(peripheral.name ?? "device"))
+        onEvent?(.connected(peripheral.name ?? "Opaska"))
         gattLines = []
         peripheral.discoverServices(nil)
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        onEvent?(.failed(peripheral.name ?? "device", error))
+        onEvent?(.failed(peripheral.name ?? "Opaska", error))
         if wantsConnection, peripheral.identifier == targetID { central.connect(peripheral) }
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         whoop.reset()
-        onEvent?(.disconnected(peripheral.name ?? "device", error))
+        onEvent?(.disconnected(peripheral.name ?? "Opaska", error))
         // Re-arm a pending connection; iOS completes it whenever the band is reachable again.
         if wantsConnection, peripheral.identifier == targetID { central.connect(peripheral) }
     }
@@ -237,19 +254,19 @@ extension BLEHeartRateController: CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         let characteristics = service.characteristics ?? []
-        let described = characteristics.map { c -> String in
+        func properties(_ c: CBCharacteristic) -> String {
             var props: [String] = []
             if c.properties.contains(.read) { props.append("read") }
             if c.properties.contains(.write) { props.append("write") }
             if c.properties.contains(.writeWithoutResponse) { props.append("writeNR") }
             if c.properties.contains(.notify) { props.append("notify") }
             if c.properties.contains(.indicate) { props.append("indicate") }
-            return "  \(GATT.name(c.uuid)) [\(props.joined(separator: ","))]"
+            return props.joined(separator: ",")
         }
-        gattLines.append(GATT.name(service.uuid))
-        gattLines.append(contentsOf: described)
+        gattLines.append(GATT.label(service.uuid))
+        gattLines.append(contentsOf: characteristics.map { "  \(GATT.label($0.uuid)) [\(properties($0))]" })
         onGATT?(gattLines)
-        onLog?("Service \(GATT.name(service.uuid)): \(described.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "; "))")
+        onLog?("Service \(GATT.name(service.uuid)): \(characteristics.map { "\(GATT.name($0.uuid)) [\(properties($0))]" }.joined(separator: "; "))")
 
         if service.uuid == CBUUID(string: Whoop5.serviceUUID) {
             let notifyIDs = Set(Whoop5.notifyUUIDs.map { CBUUID(string: $0) })
@@ -299,7 +316,7 @@ extension BLEHeartRateController: CBPeripheralDelegate {
         case GATT.batteryLevel:
             if let level = value.first { onBattery?(Int(level)) }
         case GATT.manufacturerName, GATT.modelNumber, GATT.firmwareRevision, GATT.hardwareRevision:
-            onInfo?(GATT.name(characteristic.uuid), String(decoding: value, as: UTF8.self))
+            onInfo?(GATT.label(characteristic.uuid), String(decoding: value, as: UTF8.self))
         default:
             if characteristic.service?.uuid == CBUUID(string: Whoop5.serviceUUID) {
                 whoop.didReceive(value, from: characteristic)

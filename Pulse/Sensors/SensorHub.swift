@@ -1,6 +1,7 @@
 import CoreBluetooth
 import Foundation
 import Observation
+import UIKit
 
 enum SensorConnection: Equatable {
     case unavailable(String)
@@ -13,11 +14,11 @@ enum SensorConnection: Equatable {
     var label: String {
         switch self {
         case .unavailable(let reason): return reason
-        case .noDevice: return "No band chosen"
-        case .disconnected(let name): return "\(name) · disconnected"
-        case .connecting(let name): return "\(name) · connecting…"
+        case .noDevice: return "Nie wybrano opaski"
+        case .disconnected(let name): return "\(name) · rozłączona"
+        case .connecting(let name): return "\(name) · łączenie…"
         case .connected(let name): return name
-        case .demo: return "Demo sensor"
+        case .demo: return "Czujnik demo"
         }
     }
 
@@ -64,8 +65,10 @@ final class SensorHub {
     private(set) var liveSource: String?
 
     @ObservationIgnored let bandHistory = BandHistoryStore()
-    /// Called after a history round finished without errors.
+    /// Called after a history round finished without errors. Opening the app starts a round right
+    /// away (`appDidBecomeActive`), so last night is imported within seconds of her looking.
     @ObservationIgnored var onBandHistorySynced: (() -> Void)?
+    @ObservationIgnored private var foregroundObserver: NSObjectProtocol?
     @ObservationIgnored private var lastStandardHRAt = Date.distantPast
     @ObservationIgnored private var realtimeCount = 0
 
@@ -92,8 +95,27 @@ final class SensorHub {
         if settings.demoMode {
             startDemo()
         } else if settings.deviceID != nil {
-            connection = .disconnected(settings.deviceName ?? "Band")
+            connection = .disconnected(settings.deviceName ?? "Opaska")
         }
+        foregroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.appDidBecomeActive()
+        }
+    }
+
+    deinit {
+        if let foregroundObserver { NotificationCenter.default.removeObserver(foregroundObserver) }
+    }
+
+    /// She opened the app: fetch what the band recorded since the last round, so a night she just
+    /// woke from shows up now instead of after the next 15-minute round.
+    func appDidBecomeActive() {
+        guard !settings.demoMode else { return }
+        if ble.whoop.syncHistoryIfStale() { append("App opened: downloading band history") }
+    }
+
+    /// Adds a line to the Band-tab log and diagnostics.log (English, for debugging).
+    func note(_ text: String) {
+        append(text)
     }
 
     // MARK: - Listeners
@@ -160,7 +182,7 @@ final class SensorHub {
             startDemo()
         } else {
             demo.stop()
-            connection = settings.deviceID == nil ? .noDevice : .disconnected(settings.deviceName ?? "Band")
+            connection = settings.deviceID == nil ? .noDevice : .disconnected(settings.deviceName ?? "Opaska")
             if let id = settings.deviceID { ble.connect(id: id) }
             updateAvailability()
         }
@@ -269,7 +291,7 @@ final class SensorHub {
             guard t.timeIntervalSince(self.lastStandardHRAt) > 3 else { return }
             self.realtimeCount += 1
             if self.realtimeCount <= 3 { self.append("WHOOP live HR \(self.realtimeCount): \(bpm) bpm, RR \(rr)") }
-            self.liveSource = "WHOOP stream"
+            self.liveSource = "strumień WHOOP"
             self.deliver(HRSample(t: t, bpm: bpm, contact: .detected, rrRaw: rr))
         }
     }
@@ -279,12 +301,12 @@ final class SensorHub {
         switch bluetoothState {
         case .poweredOn:
             if case .unavailable = connection {
-                connection = settings.deviceID == nil ? .noDevice : .disconnected(settings.deviceName ?? "Band")
+                connection = settings.deviceID == nil ? .noDevice : .disconnected(settings.deviceName ?? "Opaska")
             }
         case .unknown, .resetting:
             break
         default:
-            connection = .unavailable(Self.describe(bluetoothState))
+            connection = .unavailable(Self.userDescription(bluetoothState))
         }
     }
 
@@ -306,7 +328,7 @@ final class SensorHub {
         }
         if !settings.demoMode {
             lastStandardHRAt = t
-            liveSource = "standard heart rate"
+            liveSource = "standardowy pomiar tętna"
         }
         deliver(HRSample(t: t, bpm: m.bpm, contact: m.contact, rrRaw: m.rrRaw))
     }
@@ -342,6 +364,7 @@ final class SensorHub {
 
     @ObservationIgnored private let diagnostics = DiagnosticsFile()
 
+    /// For the log (English).
     static func describe(_ state: CBManagerState) -> String {
         switch state {
         case .poweredOn: return "on"
@@ -350,6 +373,18 @@ final class SensorHub {
         case .unsupported: return "Bluetooth unsupported here"
         case .resetting: return "resetting"
         default: return "unknown"
+        }
+    }
+
+    /// Shown in the connection badge when Bluetooth can't be used.
+    static func userDescription(_ state: CBManagerState) -> String {
+        switch state {
+        case .poweredOn: return "Bluetooth włączony"
+        case .poweredOff: return "Bluetooth jest wyłączony"
+        case .unauthorized: return "Brak zgody na Bluetooth"
+        case .unsupported: return "Ten telefon nie obsługuje Bluetooth"
+        case .resetting: return "Bluetooth się restartuje"
+        default: return "Bluetooth nie jest jeszcze gotowy"
         }
     }
 }

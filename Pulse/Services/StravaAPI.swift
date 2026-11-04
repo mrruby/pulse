@@ -33,13 +33,13 @@ enum StravaAPI {
         let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
         if let error = value("error") {
-            throw StravaError.authorizationFailed(error == "access_denied" ? "Strava access wasn't allowed." : "Strava sign-in failed (\(error)).")
+            throw StravaError.authorizationFailed(error == "access_denied" ? "Strava access wasn't allowed." : "Logowanie do Stravy się nie udało (\(error)).")
         }
         guard let expectedState, value("state") == expectedState else {
-            throw StravaError.authorizationFailed("The Strava sign-in didn't match this request. Try again.")
+            throw StravaError.authorizationFailed("Logowanie do Stravy nie pasuje do tego żądania. Spróbuj jeszcze raz.")
         }
         guard let code = value("code"), !code.isEmpty else {
-            throw StravaError.authorizationFailed("Strava didn't return an authorization code.")
+            throw StravaError.authorizationFailed("Strava nie zwróciła kodu autoryzacji.")
         }
         // The athlete can untick the upload permission on Strava's consent page.
         guard grantedScopes(value("scope")).contains(uploadScope) else { throw StravaError.missingPermission }
@@ -174,15 +174,15 @@ enum StravaError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .notConfigured: return "Add the Strava Client ID and Client Secret in Band → Strava."
-        case .notConnected: return "Strava isn't connected."
-        case .reconnectNeeded: return "Strava access ended. Connect again in Band → Strava."
-        case .missingPermission: return "Pulse needs permission to upload activities. Connect again and leave uploads allowed."
+        case .notConfigured: return "Wpisz Client ID i Client Secret Stravy w karcie Opaska → Strava."
+        case .notConnected: return "Strava nie jest połączona."
+        case .reconnectNeeded: return "Dostęp do Stravy wygasł. Połącz ją ponownie w karcie Opaska → Strava."
+        case .missingPermission: return "Aplikacja potrzebuje zgody na wysyłanie aktywności. Połącz Stravę ponownie i zostaw tę zgodę zaznaczoną."
         case .authorizationFailed(let message): return message
-        case .rateLimited(let until): return "Strava's rate limit was reached. Pulse tries again after \(until.formatted(date: .omitted, time: .shortened))."
-        case .server(let status, let message): return "Strava error \(status): \(message)"
-        case .invalidResponse: return "Unexpected response from Strava."
-        case .noGPSTrack: return "This run has no GPS track to upload."
+        case .rateLimited(let until): return "Strava chwilowo ogranicza liczbę zapytań. Kolejna próba po \(until.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Locale(identifier: "pl_PL"))))."
+        case .server(let status, let message): return "Błąd Stravy \(status): \(message)"
+        case .invalidResponse: return "Strava odpowiedziała w nieoczekiwany sposób."
+        case .noGPSTrack: return "Ten bieg nie ma śladu GPS do wysłania."
         }
     }
 }
@@ -213,7 +213,7 @@ enum StravaUploadResult: Equatable {
             return .failed(plainText(error))
         }
         if response.status?.range(of: "deleted", options: .caseInsensitive) != nil {
-            return .failed(response.status ?? "The activity was deleted on Strava.")
+            return .failed(response.status ?? "Aktywność została usunięta na Stravie.")
         }
         guard let id = response.id else { throw StravaError.invalidResponse }
         return .processing(uploadID: id)

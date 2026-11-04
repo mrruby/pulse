@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<string>pl</string>
 	<key>CFBundleDisplayName</key>
-	<string>Pulse</string>
+	<string>Kapibara</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -23,13 +23,18 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Pulse connects to your heart rate band to record runs and sleep.</string>
+	<string>Kapibara łączy się z Twoją opaską, żeby nagrywać tętno w czasie biegu i snu.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Pulse reads health data to show alongside your runs and sleep.</string>
+	<string>Kapibara odczytuje dane z aplikacji Zdrowie, żeby pokazać je obok Twoich biegów i snu.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Pulse saves your runs, heart rate, HRV and sleep to Apple Health.</string>
+	<string>Kapibara zapisuje Twoje biegi, tętno, HRV i sen w aplikacji Zdrowie.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Pulse uses GPS to measure the distance, pace and route of your runs.</string>
+	<string>Kapibara używa GPS, żeby zmierzyć dystans, tempo i trasę Twojego biegu.</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Outfit-VariableFont_wght.ttf</string>
+		<string>PlayfairDisplay-Italic-VariableFont_wght.ttf</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>
@@ -38,7 +43,10 @@
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+		<key>UIColorName</key>
+		<string>Background</string>
+	</dict>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

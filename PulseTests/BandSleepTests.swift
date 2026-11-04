@@ -67,6 +67,19 @@ private enum BandNight {
     static func rr(_ t: Double, _ rrMs: [UInt16], state: UInt8 = 0) -> BandSample {
         BandSample(recordIndex: UInt32(t), t: t, hr: 60, rrMs: rrMs, dynAccelG: nil, gravity: nil, skinTempC: nil, bandState: state, steps: 0, spo2: nil)
     }
+
+    /// One record per second with only the band state, from (state, minutes) runs. 0 wake, 1 still, 2 sleep, 3 up.
+    static func states(start: Date, _ runs: [(state: UInt8, minutes: Int)]) -> [BandSample] {
+        var out: [BandSample] = []
+        var t = start.timeIntervalSince1970
+        for run in runs {
+            for _ in 0..<(run.minutes * 60) {
+                out.append(rr(t, [], state: run.state))
+                t += 1
+            }
+        }
+        return out
+    }
 }
 
 final class BandSleepTests: XCTestCase {
@@ -102,6 +115,7 @@ final class BandSleepTests: XCTestCase {
         let c = try XCTUnwrap(BandSample(frame: cold))
         XCTAssertNil(c.skinTempC)
         XCTAssertEqual(c.bandState, 2)
+        XCTAssertEqual(c.stateByte, 0x20, "the whole byte 81 is kept")
     }
 
     // 4. Sustained inactivity (van Hees 2015).
@@ -370,6 +384,162 @@ final class BandSleepTests: XCTestCase {
         let nights = BandNights.detect(samples, calendar: calendar)
         XCTAssertEqual(nights.map(\.start.timeIntervalSince1970), [at(4) - 1200, at(29) - 1200])
         XCTAssertEqual(nights.map(\.end.timeIntervalSince1970), [at(12) + 600, at(37) + 600])
+    }
+
+    // Finishing and importing nights.
+
+    private var utc: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    /// 22:00 UTC on 5 October 2026.
+    private var evening: Date { utc.date(from: DateComponents(year: 2026, month: 10, day: 5, hour: 22))! }
+
+    private func minutes(_ m: Double) -> Date { evening.addingTimeInterval(m * 60) }
+
+    private func nights(_ samples: [BandSample], until newest: Date) -> (nights: [BandNights.Night], samples: [BandSample]) {
+        let seen = samples.filter { $0.t <= newest.timeIntervalSince1970 }
+        return (BandNights.nights(seen, calendar: utc), seen)
+    }
+
+    private func assertClose(_ a: Date?, _ b: Date, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
+        guard let a else { return XCTFail("nil \(message)", file: file, line: line) }
+        XCTAssertEqual(a.timeIntervalSince1970, b.timeIntervalSince1970, accuracy: 5, message, file: file, line: line)
+    }
+
+    /// Asleep 22:40–05:40, up 20 min, awake in bed, asleep again 06:50–08:10, then up.
+    private func wentBackToSleep() -> [BandSample] {
+        BandNight.states(start: evening, [(0, 30), (1, 10), (2, 420), (3, 20), (0, 40), (1, 10), (2, 80), (3, 30)])
+    }
+
+    func testPeriodsUnder90MinutesApartAreOneNight() throws {
+        let night = try XCTUnwrap(BandNights.nights(wentBackToSleep(), calendar: utc).first)
+        XCTAssertEqual(BandNights.nights(wentBackToSleep(), calendar: utc).count, 1)
+        XCTAssertEqual(night.key, utc.startOfDay(for: evening))
+        XCTAssertEqual(night.periods.count, 2)
+        assertClose(night.window.start, minutes(40 - 20))
+        assertClose(night.window.end, minutes(610 + 10))
+        assertClose(night.lastSleepEnd, minutes(610))
+
+        // 100 minutes apart: two groups, and the night keeps the one with more sleep.
+        let apart = BandNight.states(start: evening, [(0, 30), (2, 180), (0, 100), (2, 240), (3, 30)])
+        let split = try XCTUnwrap(BandNights.nights(apart, calendar: utc).first)
+        XCTAssertEqual(BandNights.nights(apart, calendar: utc).count, 1)
+        XCTAssertEqual(split.periods.count, 1)
+        assertClose(split.periods[0].start, minutes(310))
+        // 80 minutes apart: one night with both periods.
+        let close = BandNight.states(start: evening, [(0, 30), (2, 180), (0, 80), (2, 240), (3, 30)])
+        XCTAssertEqual(BandNights.nights(close, calendar: utc).first?.periods.count, 2)
+    }
+
+    func testNightFinishesFifteenMinutesAfterSheGetsUp() throws {
+        let samples = BandNight.states(start: evening, [(0, 30), (1, 10), (2, 420), (3, 15), (0, 120)])
+        let end = minutes(460)
+        func finished(at newest: Date) throws -> Bool {
+            let (found, seen) = nights(samples, until: newest)
+            let night = try XCTUnwrap(found.first)
+            return BandNights.isFinished(night, samples: seen, newest: newest.timeIntervalSince1970)
+        }
+        XCTAssertFalse(try finished(at: end.addingTimeInterval(14 * 60)))
+        XCTAssertTrue(try finished(at: end.addingTimeInterval(15 * 60 + 2)))
+        // The night found then is the night found hours later.
+        let early = try XCTUnwrap(nights(samples, until: end.addingTimeInterval(15 * 60 + 2)).nights.first)
+        XCTAssertEqual(early, BandNights.nights(samples, calendar: utc).first)
+    }
+
+    func testLyingAwakeInBedWaitsForTheFallback() throws {
+        // Awake but lying still (band STILL) after the last sleep: not up yet.
+        let samples = BandNight.states(start: evening, [(0, 30), (2, 420), (1, 60), (0, 30)])
+        let end = minutes(450)
+        func finished(at newest: Date) throws -> Bool {
+            let (found, seen) = nights(samples, until: newest)
+            return BandNights.isFinished(try XCTUnwrap(found.first), samples: seen, newest: newest.timeIntervalSince1970)
+        }
+        XCTAssertFalse(try finished(at: end.addingTimeInterval(20 * 60)))
+        XCTAssertFalse(try finished(at: end.addingTimeInterval(39 * 60)))
+        XCTAssertTrue(try finished(at: end.addingTimeInterval(40 * 60 + 2)), "30 min past the widened window")
+    }
+
+    func testBandOffAfterWakingCountsAsUp() throws {
+        // Records stop at the end of sleep (band taken off) and resume 20 minutes later.
+        let sleep = BandNight.states(start: evening, [(0, 30), (2, 420)])
+        let back = BandNight.states(start: minutes(470), [(0, 10)])
+        let samples = sleep + back
+        let end = minutes(450)
+        let (found, seen) = nights(samples, until: minutes(480))
+        let night = try XCTUnwrap(found.first)
+        assertClose(night.lastSleepEnd, end)
+        XCTAssertFalse(BandNights.isFinished(night, samples: Array(seen.prefix(sleep.count)), newest: end.timeIntervalSince1970))
+        XCTAssertTrue(BandNights.isFinished(night, samples: seen, newest: minutes(480).timeIntervalSince1970))
+    }
+
+    func testImportCreatesOnceThenGrowsWhenSheSleepsAgain() throws {
+        let samples = wentBackToSleep()
+        var stored: [BandNights.Stored] = []
+        var keys = Set<Date>()
+
+        // 05:56: she has been up 16 minutes. The first part of the night is created.
+        let (first, seen) = nights(samples, until: minutes(476))
+        let night1 = try XCTUnwrap(first.first)
+        XCTAssertTrue(BandNights.isFinished(night1, samples: seen, newest: minutes(476).timeIntervalSince1970))
+        let created = try XCTUnwrap(BandNights.action(for: night1, stored: stored, importedKeys: keys, calendar: utc))
+        guard case .create(let w1) = created else { return XCTFail("\(created)") }
+        assertClose(w1.start, minutes(20))
+        assertClose(w1.end, minutes(470))
+        stored.append(.init(id: "night", start: w1.start, end: w1.end))
+        keys.insert(night1.key)
+        XCTAssertNil(BandNights.action(for: night1, stored: stored, importedKeys: keys, calendar: utc), "never twice")
+
+        // While she is asleep again the night isn't finished, so nothing changes.
+        let (during, seenDuring) = nights(samples, until: minutes(560))
+        XCTAssertFalse(BandNights.isFinished(try XCTUnwrap(during.first), samples: seenDuring, newest: minutes(560).timeIntervalSince1970))
+
+        // 08:26: up again. The same session grows to cover the second sleep.
+        let (later, seenLater) = nights(samples, until: minutes(626))
+        let night2 = try XCTUnwrap(later.first)
+        XCTAssertEqual(night2.key, night1.key)
+        XCTAssertTrue(BandNights.isFinished(night2, samples: seenLater, newest: minutes(626).timeIntervalSince1970))
+        let grown = try XCTUnwrap(BandNights.action(for: night2, stored: stored, importedKeys: keys, calendar: utc))
+        guard case .update(let id, let w2) = grown else { return XCTFail("\(grown)") }
+        XCTAssertEqual(id, "night")
+        assertClose(w2.start, minutes(20))
+        assertClose(w2.end, minutes(620))
+        stored[0] = .init(id: id, start: w2.start, end: w2.end)
+        XCTAssertNil(BandNights.action(for: night2, stored: stored, importedKeys: keys, calendar: utc))
+
+        // A stored night is never shrunk, and one she deleted is not created again.
+        XCTAssertNil(BandNights.action(for: night1, stored: stored, importedKeys: keys, calendar: utc))
+        XCTAssertNil(BandNights.action(for: night2, stored: [], importedKeys: keys, calendar: utc))
+    }
+
+    func testStoredNightWithSameKeyGrowsToCoverBoth() throws {
+        // An older version saved only the early part (more than 90 minutes before the main sleep).
+        let samples = BandNight.states(start: evening, [(2, 60), (0, 120), (2, 420), (3, 30)])
+        let night = try XCTUnwrap(BandNights.nights(samples, calendar: utc).first)
+        XCTAssertEqual(night.periods.count, 1)
+        let early = BandNights.Stored(id: "early", start: minutes(-20), end: minutes(70))
+        let action = try XCTUnwrap(BandNights.action(for: night, stored: [early], importedKeys: [], calendar: utc))
+        guard case .update(let id, let w) = action else { return XCTFail("\(action)") }
+        XCTAssertEqual(id, "early")
+        assertClose(w.start, minutes(-20))
+        assertClose(w.end, minutes(600 + 10))
+    }
+
+    func testMinutesWithoutHeartRateAreUnknownNotAsleep() throws {
+        let end = t0.addingTimeInterval(480 * 60)
+        let worn = BandNight.samples(start: t0, minutes: 480, script: scriptedNight)
+        // The same night with the band lying on the nightstand 04:00–04:40 into it: still, no pulse, room temperature.
+        let off = BandNight.samples(start: t0, minutes: 480) { m in
+            (240..<280).contains(m) ? .init(hr: nil, moving: false, asleep: false, skin: 22) : self.scriptedNight(m)
+        }
+        let a = SleepAnalyzer.analyze(band: worn, start: t0, end: end)
+        let b = SleepAnalyzer.analyze(band: off, start: t0, end: end)
+        XCTAssertTrue((241..<279).allSatisfy { state(b, minute: $0) == .unknown }, "\(b.segments.filter { $0.state != .asleep })")
+        XCTAssertGreaterThanOrEqual(b.unknownMinutes, 40)
+        XCTAssertLessThanOrEqual(b.asleepMinutes, a.asleepMinutes - 38)
+        XCTAssertEqual(SleepAnalyzer.wornEpochs(off, start: t0, count: 480).filter { !$0 }.count, 40)
     }
 
     // Storage compatibility.

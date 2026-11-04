@@ -11,19 +11,21 @@ import Foundation
 ///
 /// Only `Whoop5Command` frames can be written, and that enum is the allowlist.
 final class Whoop5Session {
+    /// The raw value is the status shown to her.
     enum Phase: String {
-        case idle = "Not connected"
-        case bonding = "Pairing…"
-        case subscribing = "Opening data channels…"
-        case handshaking = "Handshake…"
-        case ready = "Connected"
-        case needsPairing = "Pairing refused"
+        case idle = "Brak połączenia"
+        case bonding = "Parowanie…"
+        case subscribing = "Przygotowuję połączenie…"
+        case handshaking = "Łączę się z opaską…"
+        case ready = "Połączona"
+        case needsPairing = "Opaska odmówiła parowania"
     }
 
     struct HistoryStatus: Equatable {
         var running = false
         var recordsThisRound = 0
         var backlogPages: UInt32?
+        /// Why the last round stopped, in words for her (nil if it finished).
         var lastError: String?
     }
 
@@ -77,6 +79,16 @@ final class Whoop5Session {
     private(set) var bondRefusals = 0
 
     static let historyInterval: TimeInterval = 15 * 60
+    /// Opening the app starts a round unless one ended this recently.
+    static let foregroundSyncGap: TimeInterval = 60
+    /// A round that brought at least this many records is followed by another one a few seconds later,
+    /// because a big backlog comes in several rounds. Fewer only means the band recorded a few seconds
+    /// during the round: rounds 3 s apart kept finding 3–4 new records, so continuing on any record
+    /// ran a round every 3 s for almost two hours (3 Nov, 18:51–20:36).
+    static let continueAfterRecords = 60
+
+    /// When the last history round ended, with or without an error.
+    private(set) var lastRoundEndedAt: Date?
 
     init(store: BandHistoryStore) {
         self.store = store
@@ -127,6 +139,21 @@ final class Whoop5Session {
             return
         }
         startHistoryRound()
+    }
+
+    /// For when the app comes to the foreground: starts a round if the band is ready, none is
+    /// running and the last one ended more than `foregroundSyncGap` ago. Returns whether it did.
+    @discardableResult
+    func syncHistoryIfStale(now: Date = Date()) -> Bool {
+        guard Self.shouldSyncOnForeground(phase: phase, running: history.running, lastRoundEnd: lastRoundEndedAt, now: now) else { return false }
+        startHistoryRound()
+        return true
+    }
+
+    static func shouldSyncOnForeground(phase: Phase, running: Bool, lastRoundEnd: Date?, now: Date) -> Bool {
+        guard phase == .ready, !running else { return false }
+        guard let last = lastRoundEnd else { return true }
+        return now.timeIntervalSince(last) > foregroundSyncGap
     }
 
     // MARK: - Bonding
@@ -282,7 +309,7 @@ final class Whoop5Session {
             self.onLog?("History stalled; aborting this round (nothing is deleted)")
             self.store.discardPending()
             self.send(.abortHistory, completion: .write, timeout: 3) { _ in }
-            self.endHistoryRound(error: "Stalled", scheduleSoon: false)
+            self.endHistoryRound(error: "opaska przestała wysyłać dane", scheduleSoon: false)
         }
         historyWatchdog = item
         DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: item)
@@ -296,7 +323,7 @@ final class Whoop5Session {
         guard store.commit() else {
             onLog?("Could not save history; not confirming it to the band")
             send(.abortHistory, completion: .write, timeout: 3) { _ in }
-            endHistoryRound(error: "Save failed", scheduleSoon: false)
+            endHistoryRound(error: "nie udało się zapisać danych w telefonie", scheduleSoon: false)
             return
         }
         onHistoryStored?(store.state.totalRecords)
@@ -306,6 +333,7 @@ final class Whoop5Session {
 
     private func endHistoryRound(error: String?, scheduleSoon: Bool) {
         historyWatchdog?.cancel()
+        lastRoundEndedAt = Date()
         history.running = false
         history.lastError = error
         onHistory?(history)
@@ -358,7 +386,7 @@ final class Whoop5Session {
             case .historyComplete:
                 let got = history.recordsThisRound
                 onLog?("History round done: \(got) new record(s)")
-                endHistoryRound(error: nil, scheduleSoon: got > 0)
+                endHistoryRound(error: nil, scheduleSoon: got >= Self.continueAfterRecords)
             case .other: break
             }
 

@@ -120,10 +120,10 @@ struct IllnessFlag: Equatable {
 extension IllnessFlag.Signal {
     var label: String {
         switch self {
-        case .restingHR: return "higher resting heart rate"
-        case .hrv: return "lower HRV"
-        case .skinTemp: return "warmer skin"
-        case .respiratoryRate: return "faster breathing"
+        case .restingHR: return "wyższe tętno spoczynkowe"
+        case .hrv: return "niższe HRV"
+        case .skinTemp: return "cieplejsza skóra"
+        case .respiratoryRate: return "szybszy oddech"
         }
     }
 }

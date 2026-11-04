@@ -61,7 +61,7 @@ extension AppModel {
     @MainActor
     func connectStrava(callback: URL) async throws {
         try await strava.finishAuthorization(callback: callback)
-        message = "Connected to Strava" + (strava.athleteName.map { " as \($0)" } ?? "")
+        message = "Połączono ze Stravą" + (strava.athleteName.map { " jako \($0)" } ?? "")
         await retryStravaUploads()
     }
 
@@ -110,7 +110,7 @@ extension AppModel {
             record(result, for: meta.id)
         } catch {
             let state = StravaSyncState.after(error)
-            let text = error is URLError ? "No connection to Strava. Pulse tries again when it's next opened." : error.localizedDescription
+            let text = error is URLError ? "Brak połączenia ze Stravą. Bieg wyśle się przy następnym otwarciu aplikacji." : error.localizedDescription
             updateStrava(meta.id) {
                 $0.stravaState = state
                 $0.stravaError = text
@@ -140,10 +140,10 @@ extension AppModel {
             }
         }
         switch result {
-        case .ready: message = "Uploaded to Strava"
-        case .duplicate: message = "Already on Strava"
+        case .ready: message = "Bieg jest już na Stravie"
+        case .duplicate: message = "Ten bieg był już na Stravie"
         case .failed(let error): message = "Strava: \(error)"
-        case .processing: message = "Strava is still processing the run"
+        case .processing: message = "Strava jeszcze przetwarza bieg"
         }
     }
 

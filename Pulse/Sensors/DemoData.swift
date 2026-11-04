@@ -96,7 +96,12 @@ enum DemoScenario: String, CaseIterable, Identifiable {
     case resting
     case running
     var id: String { rawValue }
-    var label: String { rawValue.capitalized }
+    var label: String {
+        switch self {
+        case .resting: return "Spoczynek"
+        case .running: return "Bieg"
+        }
+    }
 }
 
 /// Live fake sensor for the simulator (which has no Bluetooth). It encodes real

@@ -97,7 +97,7 @@ final class StravaService {
             "grant_type": "authorization_code",
         ]))
         guard response.statusCode == 200 else {
-            throw StravaError.authorizationFailed("Strava refused the sign-in: \(StravaAPI.faultMessage(data, status: response.statusCode)). Check the Client ID and Client Secret.")
+            throw StravaError.authorizationFailed("Strava odrzuciła logowanie: \(StravaAPI.faultMessage(data, status: response.statusCode)). Sprawdź Client ID i Client Secret.")
         }
         tokens = try StravaAPI.tokens(from: data)
         needsReconnect = false

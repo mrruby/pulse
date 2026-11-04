@@ -10,128 +10,154 @@ struct DeviceView: View {
         NavigationStack {
             Form {
                 Section {
+                    ScreenHeader(eyebrow: "Opaska", lead: "Twoja", accent: "opaska") {
+                        Kapibara(mood: .chill).frame(width: 92)
+                    }
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 8, trailing: 4))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                     SensorBadge()
+                        .padding(.vertical, 4)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
 
                 if !settings.demoMode {
                     Section {
                         if settings.deviceID != nil {
-                            Button("Reconnect") { sensor.reconnect() }
-                            Button("Forget this band", role: .destructive) { sensor.forgetDevice() }
+                            Button("Połącz ponownie") { sensor.reconnect() }
+                            Button("Zapomnij tę opaskę", role: .destructive) { sensor.forgetDevice() }
                         }
-                        Button(sensor.isScanning ? "Stop scanning" : "Scan for bands") {
+                        Button(sensor.isScanning ? "Przestań szukać" : "Szukaj opasek") {
                             sensor.isScanning ? sensor.stopScan() : sensor.startScan()
                         }
                         ForEach(sensor.devices) { device in
                             Button { sensor.choose(device) } label: { DeviceRow(device: device, selected: device.id == settings.deviceID) }
                         }
                     } header: {
-                        Text("Band")
+                        SectionEyebrow("Opaska")
                     } footer: {
-                        Text("WHOOP bands may not show up in normal heart-rate scans, so every named device is listed, with WHOOP first.")
+                        Text("Opaski WHOOP nie zawsze pokazują się w zwykłym wyszukiwaniu czujników tętna, dlatego lista zawiera każde urządzenie z nazwą. WHOOP jest na górze.")
                     }
+                    .listRowBackground(Brand.surface)
                     BandLinkSection()
                 }
 
                 Section {
-                    LabeledContent("Packets received", value: "\(sensor.packetCount)")
-                    LabeledContent("Packets with beat-to-beat", value: sensor.packetCount > 0 ? "\(Int((Double(sensor.rrPacketCount) / Double(sensor.packetCount) * 100).rounded()))%" : "–")
+                    LabeledContent("Odebrane pakiety", value: PL.int(sensor.packetCount))
+                    LabeledContent("Pakiety z odstępami RR", value: sensor.packetCount > 0 ? PL.percent(Double(sensor.rrPacketCount) / Double(sensor.packetCount)) : "–")
                     if let latest = sensor.latest {
-                        LabeledContent("Contact", value: latest.contact.rawValue)
-                        LabeledContent("Last RR (raw)", value: latest.rrRaw.map(String.init).joined(separator: ", "))
+                        LabeledContent("Kontakt ze skórą", value: latest.contact.polishLabel)
+                        LabeledContent("Ostatnie RR (surowe)", value: latest.rrRaw.map(String.init).joined(separator: ", "))
                     }
-                    LabeledContent("Last packet", value: sensor.lastPacketHex.isEmpty ? "–" : sensor.lastPacketHex)
-                        .font(.caption.monospaced())
+                    LabeledContent("Ostatni pakiet") {
+                        Text(sensor.lastPacketHex.isEmpty ? "–" : sensor.lastPacketHex).font(.caption.monospaced())
+                    }
                     rrUnitStatus
-                    Button("Restart RR unit detection") { sensor.restartRRDetection() }
+                    Button("Wykryj jednostkę RR od nowa") { sensor.restartRRDetection() }
                     ForEach(sensor.deviceInfo.keys.sorted(), id: \.self) { key in
                         LabeledContent(key, value: sensor.deviceInfo[key] ?? "")
                     }
                     if !sensor.gatt.isEmpty {
-                        DisclosureGroup("Bluetooth services (read-only view)") {
+                        DisclosureGroup("Usługi Bluetooth (tylko podgląd)") {
                             ForEach(Array(sensor.gatt.enumerated()), id: \.offset) { _, line in
                                 Text(line).font(.caption.monospaced())
                             }
                         }
                     }
                 } header: {
-                    Text("Signal check")
+                    SectionEyebrow("Sprawdzenie sygnału")
                 } footer: {
-                    Text("The RR unit check needs about 5 minutes of sitting still with the band on. The Bluetooth spec says 1/1024 s, but WHOOP 5.0/MG is reported to send milliseconds; reading them the wrong way puts HRV about 2.4% off.")
+                    Text("Sprawdzenie jednostki RR trwa około 5 minut spokojnego siedzenia z opaską. Specyfikacja Bluetooth mówi o 1/1024 s, ale WHOOP 5.0/MG podobno wysyła milisekundy. Odczyt w złej jednostce przesuwa HRV o około 2,4%.")
                 }
+                .listRowBackground(Brand.surface)
 
-                Section("Profile") {
-                    LabeledContent("Birth year") {
+                Section {
+                    LabeledContent("Rok urodzenia") {
                         TextField("1992", value: $settings.birthYear, format: .number.grouping(.never))
                             .keyboardType(.numberPad)
                             .multilineTextAlignment(.trailing)
                     }
-                    Picker("Sex (for training load)", selection: $settings.sex) {
+                    Picker("Płeć (do obciążenia treningowego)", selection: $settings.sex) {
                         ForEach(BiologicalSex.allCases) { Text($0.label).tag($0) }
                     }
-                    LabeledContent("Max HR") {
+                    LabeledContent("Tętno maks.") {
                         TextField("auto \(Physiology.estimatedMaxHR(age: settings.age))", text: intText($settings.maxHROverride))
                             .keyboardType(.numberPad)
                             .multilineTextAlignment(.trailing)
                     }
-                    LabeledContent("Resting HR") {
+                    LabeledContent("Tętno spoczynkowe") {
                         TextField("auto \(model.restingHR)", text: intText($settings.restingHROverride))
                             .keyboardType(.numberPad)
                             .multilineTextAlignment(.trailing)
                     }
-                    Picker("RR interval unit", selection: $settings.rrUnitSetting) {
+                    Picker("Jednostka odstępów RR", selection: $settings.rrUnitSetting) {
                         ForEach(RRUnitSetting.allCases) { Text($0.label).tag($0) }
                     }
+                } header: {
+                    SectionEyebrow("Profil")
                 }
+                .listRowBackground(Brand.surface)
 
-                Section("Apple Health") {
-                    Toggle("Save runs and nights automatically", isOn: $settings.autoSaveToHealth)
-                    Toggle("Send all-day heart rate from the band", isOn: $settings.exportAllDayHeartRate)
+                Section {
+                    Toggle("Zapisuj biegi i noce automatycznie", isOn: $settings.autoSaveToHealth)
+                    Toggle("Wysyłaj całodzienne tętno z opaski", isOn: $settings.exportAllDayHeartRate)
                         .onChange(of: settings.exportAllDayHeartRate) { _, on in if on { model.exportBandHeartRate() } }
                     if settings.exportAllDayHeartRate, let until = settings.heartRateExportedUntil {
-                        LabeledContent("Heart rate sent up to", value: Date(timeIntervalSince1970: until).formatted(date: .abbreviated, time: .shortened))
+                        LabeledContent("Tętno wysłane do", value: PL.dateTime(Date(timeIntervalSince1970: until)))
                     }
-                    Button("Allow Apple Health access") {
+                    Button("Pozwól na dostęp do aplikacji Zdrowie") {
                         Task {
                             do {
                                 try await model.health.requestAuthorization()
-                                model.message = "Apple Health access requested"
+                                model.message = "Poproszono o dostęp do aplikacji Zdrowie"
                             } catch {
-                                model.message = "Apple Health: \(error.localizedDescription)"
+                                model.message = "Zdrowie: \(error.localizedDescription)"
                             }
                         }
                     }
+                } header: {
+                    SectionEyebrow("Aplikacja Zdrowie")
                 }
+                .listRowBackground(Brand.surface)
 
                 StravaLinkSection()
 
                 Section {
-                    Toggle("Demo sensor (no band needed)", isOn: Binding(get: { settings.demoMode }, set: { sensor.setDemoMode($0) }))
+                    Toggle("Czujnik demo (bez opaski)", isOn: Binding(get: { settings.demoMode }, set: { sensor.setDemoMode($0) }))
                     if settings.demoMode {
-                        Picker("Demo heart rate", selection: Binding(get: { sensor.demoScenario }, set: { sensor.demoScenario = $0 })) {
+                        Picker("Tętno demo", selection: Binding(get: { sensor.demoScenario }, set: { sensor.demoScenario = $0 })) {
                             ForEach(DemoScenario.allCases) { Text($0.label).tag($0) }
                         }
                     }
-                    Button("Add 5 demo nights") { model.createDemoHistory() }
-                    Button("Delete demo data", role: .destructive) { model.deleteDemoData() }
+                    Button("Dodaj 5 nocy demo") { model.createDemoHistory() }
+                    Button("Usuń dane demo", role: .destructive) { model.deleteDemoData() }
                 } header: {
-                    Text("Demo")
+                    SectionEyebrow("Demo")
                 } footer: {
-                    Text("Demo sessions are marked as demo, never go to Apple Health, and don't affect real baselines.")
+                    Text("Zapisy demo są oznaczone, nigdy nie trafiają do aplikacji Zdrowie i nie zmieniają Twojej normy.")
                 }
+                .listRowBackground(Brand.surface)
 
-                Section("Log") {
+                Section {
                     ForEach(sensor.log.suffix(40).reversed()) { line in
                         VStack(alignment: .leading) {
-                            Text(line.t.formatted(date: .omitted, time: .standard)).font(.caption2).foregroundStyle(.secondary)
-                            Text(line.text).font(.caption)
+                            Text(line.t.formatted(Date.FormatStyle(date: .omitted, time: .standard, locale: PL.locale)))
+                                .font(.brandCaption)
+                                .foregroundStyle(Brand.ink2)
+                            Text(line.text).font(.brandFootnote)
                         }
                     }
+                } header: {
+                    SectionEyebrow("Dziennik")
                 }
+                .listRowBackground(Brand.surface)
             }
-            .navigationTitle("Band")
+            .brandForm()
+            .statusBarScrim(Brand.grouped)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle("Opaska")
             .scrollDismissesKeyboard(.interactively)
         }
     }
@@ -140,14 +166,14 @@ struct DeviceView: View {
     private var rrUnitStatus: some View {
         let sensor = model.sensor
         let calibrator = sensor.calibrator
-        LabeledContent("RR unit in use", value: model.settings.rrUnit.label)
+        LabeledContent("Używana jednostka RR", value: model.settings.rrUnit.label)
         if let ratio = calibrator.ratio {
-            LabeledContent("RR sum ÷ clock time", value: String(format: "%.4f (%d s)", ratio, Int(calibrator.usableSeconds)))
+            LabeledContent("Suma RR ÷ czas zegara", value: "\(PL.decimal(ratio, 4)) (\(Int(calibrator.usableSeconds)) s)")
         } else {
-            LabeledContent("RR sum ÷ clock time", value: "collecting \(Int(calibrator.collectedSeconds)) of \(Int(RRUnitCalibrator.decisionElapsed)) s")
+            LabeledContent("Suma RR ÷ czas zegara", value: "zbieram \(Int(calibrator.collectedSeconds)) z \(Int(RRUnitCalibrator.decisionElapsed)) s")
         }
         if let detected = model.settings.detectedRRUnit {
-            LabeledContent("Detected", value: detected.label)
+            LabeledContent("Wykryto", value: detected.label)
         }
     }
 
@@ -166,18 +192,31 @@ struct DeviceRow: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(device.name).font(.body.weight(device.isLikelyWhoop ? .semibold : .regular)).foregroundStyle(.primary)
+                Text(device.name)
+                    .font(.outfit(17, device.isLikelyWhoop ? .semibold : .regular, relativeTo: .body))
+                    .foregroundStyle(Brand.ink)
                 HStack(spacing: 6) {
-                    if device.isLikelyWhoop { Text("WHOOP").foregroundStyle(.orange) }
-                    if device.advertisesHeartRate { Text("heart-rate service") }
-                    if device.alreadyConnected { Text("connected to this phone") }
+                    if device.isLikelyWhoop { Text("WHOOP").foregroundStyle(Brand.orangeText) }
+                    if device.advertisesHeartRate { Text("usługa tętna") }
+                    if device.alreadyConnected { Text("połączona z tym telefonem") }
                     if device.rssi != 0 { Text("\(device.rssi) dBm") }
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.brandCaption)
+                .foregroundStyle(Brand.ink2)
             }
             Spacer()
-            if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+            if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(Brand.purple) }
+        }
+    }
+}
+
+/// The raw value is stored in CSVs, so the Polish name lives here.
+extension SensorContact {
+    var polishLabel: String {
+        switch self {
+        case .detected: return "jest"
+        case .notDetected: return "brak"
+        case .notSupported: return "czujnik nie podaje"
         }
     }
 }

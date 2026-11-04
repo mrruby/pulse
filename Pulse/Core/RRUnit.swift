@@ -12,8 +12,8 @@ enum RRUnit: String, Codable, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .milliseconds: return "Milliseconds"
-        case .bluetooth1024: return "1/1024 s (Bluetooth spec)"
+        case .milliseconds: return "Milisekundy"
+        case .bluetooth1024: return "1/1024 s (standard Bluetooth)"
         }
     }
 
@@ -35,7 +35,7 @@ enum RRUnitSetting: String, Codable, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .auto: return "Auto-detect"
+        case .auto: return "Automatycznie"
         case .milliseconds: return RRUnit.milliseconds.label
         case .bluetooth1024: return RRUnit.bluetooth1024.label
         }
